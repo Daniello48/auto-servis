@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AUTO-SERWIS | Rezerwacje i Zarządzanie</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #1e293b;
+    --border: #cbd5e1;
+    --accent: #2563eb;
+    --success: #16a34a;
+    --danger: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; padding-bottom: 40px; }
+  
+  header { background: #0f172a; color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.3rem; }
+  .btn-login { background: #334155; color: white; border: 1px solid #475569; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  
+  nav { background: #1e293b; padding: 10px 20px; display: flex; gap: 8px; overflow-x: auto; }
+  nav button { background: transparent; color: #cbd5e1; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+  nav button.active { background: var(--accent); color: white; }
+
+  .container { max-width: 1000px; margin: 20px auto; padding: 0 15px; }
+  .card { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 20px; }
+  h2 { margin-bottom: 12px; font-size: 1.25rem; color: #0f172a; }
+  h3 { margin: 15px 0 10px; font-size: 1.05rem; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 15px; }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: #475569; }
+  input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 1rem; font-family: inherit; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+  
+  .btn { background: var(--accent); color: white; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 1rem; width: 100%; }
+  .btn:hover { opacity: 0.92; }
+  .btn-green { background: var(--success); }
+  .btn-red { background: var(--danger); padding: 6px 10px; font-size: 0.85rem; width: auto; }
+  .btn-sm { padding: 7px 12px; font-size: 0.85rem; width: auto; }
+
+  .slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin: 15px 0; }
+  .slot-btn { padding: 15px 10px; border-radius: 8px; border: 2px solid var(--success); background: #f0fdf4; color: #166534; font-weight: bold; font-size: 1.05rem; cursor: pointer; text-align: center; transition: 0.15s; }
+  .slot-btn.selected { background: var(--success); color: white; transform: scale(1.03); }
+  .slot-btn.booked { border-color: #cbd5e1; background: #f1f5f9; color: #94a3b8; cursor: not-allowed; text-decoration: line-through; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; min-width: 600px; }
+  th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+  th { background: #f8fafc; font-weight: 600; }
+
+  .badge { padding: 4px 8px; border-radius: 12px; font-size: 0.78rem; font-weight: bold; }
+  .b-green { background: #dcfce7; color: #166534; }
+  .b-red { background: #fee2e2; color: #991b1b; }
+  .b-blue { background: #dbeafe; color: #1e40af; }
+
+  .hidden { display: none !important; }
+  .status-bar { font-size: 0.8rem; text-align: center; padding: 6px; background: #dcfce7; color: #166534; font-weight: 600; }
+
+  @media print {
+    header, nav, .no-print, .status-bar { display: none !important; }
+    .card { box-shadow: none; padding: 0; }
+    body { background: white; }
+  }
+</style>
+</head>
+<body>
+
+<div class="status-bar" id="sync-status">✅ System gotowy (tryb lokalny przeglądarki)</div>
+
+<header>
+  <h1>🔧 AUTO-SERWIS</h1>
+  <div>
+    <button type="button" class="btn-login" id="btn-toggle-admin" onclick="przelaczTryb()">🔒 Panel Warsztatu</button>
+  </div>
+</header>
+
+<div id="widok-klienta" class="container">
+  <div class="card">
+    <h2>📅 Umów wizytę w warsztacie</h2>
+    <p style="color: #475569; font-size: 0.95rem; margin-bottom: 15px;">Wybierz dzień, kliknij wolną godzinę (zielone okienko) i podaj dane pojazdu.</p>
+    
+    <div style="max-width: 300px; margin-bottom: 15px;">
+      <label>1. Wybierz datę wizyty:</label>
+      <input type="date" id="klient-data" onchange="renderujOkienkaKlienta()">
+    </div>
+
+    <label>2. Wybierz wolną godzinę:</label>
+    <div class="slots-grid" id="siatka-godzin"></div>
+
+    <div id="formularz-rezerwacji" class="hidden" style="margin-top: 20px; border-top: 2px solid var(--bg); padding-top: 15px;">
+      <h3>3. Dane do rezerwacji na godzinę: <span id="wybrana-godzina-tekst" style="color: var(--accent);"></span></h3>
+      <div class="grid">
+        <div><label>Imię i nazwisko *</label><input type="text" id="rez-imie" placeholder="Jan Kowalski"></div>
+        <div><label>Telefon kontaktowy *</label><input type="tel" id="rez-tel" placeholder="600 123 456"></div>
+        <div><label>Marka, model i nr rej. auta *</label><input type="text" id="rez-auto" placeholder="Audi A4 PO12345"></div>
+        <div><label>Opis usterki / cel wizyty *</label><input type="text" id="rez-opis" placeholder="Wymiana oleju / stuki w zawieszeniu"></div>
+      </div>
+      <button type="button" class="btn btn-green" onclick="wyslijRezerwacjeKlienta()">✅ Potwierdzam rezerwację terminu</button>
+    </div>
+  </div>
+</div>
+
+<div id="widok-admin" class="hidden">
+  <nav class="no-print">
+    <button type="button" onclick="showAdminTab('tab-kalendarz')" class="active" id="nav-tab-kalendarz">📅 Kalendarz</button>
+    <button type="button" onclick="showAdminTab('tab-przyjecie')" id="nav-tab-przyjecie">📋 Przyjęcie & Wycena</button>
+    <button type="button" onclick="showAdminTab('tab-historia')" id="nav-tab-historia">🛠️ Naprawione</button>
+    <button type="button" onclick="showAdminTab('tab-magazyn')" id="nav-tab-magazyn">📦 Magazyn</button>
+    <button type="button" onclick="showAdminTab('tab-faktury')" id="nav-tab-faktury">🧾 Faktury</button>
+  </nav>
+
+  <div class="container">
+    <div id="tab-kalendarz" class="admin-tab card">
+      <h2>📅 Zaplanowane wizyty klientów</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Data</th><th>Godz.</th><th>Klient i Tel.</th><th>Samochód</th><th>Usterka</th><th>Akcja</th></tr></thead>
+          <tbody id="admin-tabela-kalendarz"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-przyjecie" class="admin-tab card hidden">
+      <h2>📋 Protokół Przyjęcia Pojazdu i Wycena</h2>
+      <div class="grid">
+        <div><label>Klient</label><input type="text" id="p-klient"></div>
+        <div><label>Telefon</label><input type="tel" id="p-tel"></div>
+        <div><label>NIP (do faktury)</label><input type="text" id="p-nip"></div>
+        <div><label>Pojazd (Marka, Model)</label><input type="text" id="p-auto"></div>
+        <div><label>Nr rejestracyjny / VIN</label><input type="text" id="p-rej"></div>
+        <div><label>Przebieg (km)</label><input type="number" id="p-przebieg"></div>
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label>Uwagi wizualne i opis usterki</label>
+        <textarea id="p-usterka" rows="2"></textarea>
+      </div>
+
+      <h3>Kosztorys (Części i Robocizna)</h3>
+      <div class="grid no-print" style="background: #f8fafc; padding: 12px; border-radius: 8px;">
+        <div>
+          <label>Część z magazynu lub usługa</label>
+          <input type="text" id="w-nazwa" list="lista-magazyn-podpowiedzi" onchange="autoCena()">
+          <datalist id="lista-magazyn-podpowiedzi"></datalist>
+        </div>
+        <div><label>Ilość</label><input type="number" id="w-ilosc" value="1"></div>
+        <div><label>Cena netto (PLN)</label><input type="number" id="w-cena" step="0.01"></div>
+        <div style="display:flex; align-items:flex-end;">
+          <button type="button" class="btn" onclick="dodajDoWyceny()">+ Dodaj pozycję</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nazwa</th><th>Ilość</th><th>Netto</th><th>Brutto (23%)</th><th class="no-print">Usuń</th></tr></thead>
+          <tbody id="tabela-wycena"></tbody>
+        </table>
+      </div>
+      <h3 style="text-align: right; margin: 15px 0;">RAZEM BRUTTO: <span id="suma-brutto">0.00</span> PLN</h3>
+
+      <div class="grid no-print">
+        <button type="button" class="btn" style="background:#475569;" onclick="window.print()">🖨️ Drukuj protokół / wycenę</button>
+        <button type="button" class="btn btn-green" onclick="zakonczNaprawe()">✅ Zakończ naprawę i wystaw dokument</button>
+      </div>
+    </div>
+
+    <div id="tab-historia" class="admin-tab card hidden">
+      <h2>🛠️ Historia wykonanych napraw</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Data</th><th>Klient</th><th>Pojazd</th><th>Zakres prac</th><th>Kwota Brutto</th></tr></thead>
+          <tbody id="tabela-historia"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-magazyn" class="admin-tab card hidden">
+      <h2>📦 Stan Magazynowy Części</h2>
+      <div class="grid" style="background: #f8fafc; padding: 12px; border-radius: 8px;">
+        <div><label>Nazwa części</label><input type="text" id="m-nazwa" placeholder="Filtr oleju Bosch"></div>
+        <div><label>Ilość (szt.)</label><input type="number" id="m-ilosc" value="1"></div>
+        <div><label>Cena sprzedaży netto (PLN)</label><input type="number" id="m-cena" step="0.01"></div>
+        <div style="display:flex; align-items:flex-end;">
+          <button type="button" class="btn" onclick="dodajDoMagazynu()">+ Dodaj do magazynu</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nazwa części</th><th>Stan (szt.)</th><th>Cena netto</th><th>Akcja</th></tr></thead>
+          <tbody id="tabela-magazyn"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="tab-faktury" class="admin-tab card hidden">
+      <h2>🧾 Rejestr Faktur i Paragonów</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nr dokumentu</th><th>Data</th><th>Nabywca / NIP</th><th>Kwota Brutto</th><th>Status</th></tr></thead>
+          <tbody id="tabela-faktury"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const HASLO_ADMINA = "1234";
+const GODZINY_PRACY = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00"];
+
+let trybAdmin = false;
+let wybranaGodzina = null;
+let biezacaWycena = [];
+
+let db = JSON.parse(localStorage.getItem('autoSerwisDB')) || {
+  rezerwacje: [],
+  historia: [],
+  magazyn: [
+    { nazwa: "Olej silnikowy 5W30 1L", ilosc: 12, cena: 45.00 },
+    { nazwa: "Filtr oleju", ilosc: 5, cena: 35.00 },
+    { nazwa: "Roboczogodzina mechanika", ilosc: 999, cena: 150.00 }
+  ],
+  faktury: []
+};
+
+function zapiszDB() {
+  localStorage.setItem('autoSerwisDB', JSON.stringify(db));
+}
+
+function inicjalizuj() {
+  const dzis = new Date().toISOString().split('T')[0];
+  const poleDaty = document.getElementById('klient-data');
+  if (poleDaty) {
+    poleDaty.value = dzis;
+    renderujOkienkaKlienta();
+  }
+  odswiezWszystko();
+}
+
+function przelaczTryb() {
+  if (!trybAdmin) {
+    const haslo = prompt("Podaj hasło do Panelu Warsztatu (domyślnie: 1234):");
+    if (haslo === null) return;
+    if (haslo.trim() !== HASLO_ADMINA) {
+      alert("Błędne hasło!");
+      return;
+    }
+    trybAdmin = true;
+    document.getElementById('widok-klienta').classList.add('hidden');
+    document.getElementById('widok-admin').classList.remove('hidden');
+    document.getElementById('btn-toggle-admin').innerText = "👤 Widok Klienta";
+    odswiezWszystko();
+  } else {
+    trybAdmin = false;
+    document.getElementById('widok-admin').classList.add('hidden');
+    document.getElementById('widok-klienta').classList.remove('hidden');
+    document.getElementById('btn-toggle-admin').innerText = "🔒 Panel Warsztatu";
+    renderujOkienkaKlienta();
+  }
+}
+
+function showAdminTab(tabId) {
+  document.querySelectorAll('.admin-tab').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
+  document.getElementById(tabId).classList.remove('hidden');
+  document.getElementById('nav-' + tabId).classList.add('active');
+}
+
+function renderujOkienkaKlienta() {
+  const data = document.getElementById('klient-data').value;
+  const kontener = document.getElementById('siatka-godzin');
+  kontener.innerHTML = '';
+  wybranaGodzina = null;
+  document.getElementById('formularz-rezerwacji').classList.add('hidden');
+
+  const zajete = db.rezerwacje.filter(r => r.data === data).map(r => r.godzina);
+
+  GODZINY_PRACY.forEach(godz => {
+    const btn = document.createElement('div');
+    btn.className = 'slot-btn';
+    btn.innerText = godz;
+    if (zajete.includes(godz)) {
+      btn.classList.add('booked');
+      btn.title = "Termin zajęty";
+    } else {
+      btn.onclick = function() {
+        document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        wybranaGodzina = godz;
+        document.getElementById('wybrana-godzina-tekst').innerText = data + " o godz. " + godz;
+        document.getElementById('formularz-rezerwacji').classList.remove('hidden');
+      };
+    }
+    kontener.appendChild(btn);
+  });
+}
+
+function wyslijRezerwacjeKlienta() {
+  const data = document.getElementById('klient-data').value;
+  const imie = document.getElementById('rez-imie').value.trim();
+  const tel = document.getElementById('rez-tel').value.trim();
+  const auto = document.getElementById('rez-auto').value.trim();
+  const opis = document.getElementById('rez-opis').value.trim();
+
+  if (!wybranaGodzina || !imie || !tel || !auto || !opis) {
+    alert("Wypełnij wszystkie pola oznaczone gwiazdką!");
+    return;
+  }
+
+  db.rezerwacje.push({ id: Date.now(), data: data, godzina: wybranaGodzina, imie: imie, tel: tel, auto: auto, opis: opis });
+  zapiszDB();
+  alert("Dziękujemy " + imie + "! Twoja wizyta (" + data + ", godz. " + wybranaGodzina + ") została zapisana.");
+
+  ['rez-imie', 'rez-tel', 'rez-auto', 'rez-opis'].forEach(id => document.getElementById(id).value = '');
+  renderujOkienkaKlienta();
+}
+
+function odswiezWszystko() {
+  const tbodyKal = document.getElementById('admin-tabela-kalendarz');
+  tbodyKal.innerHTML = db.rezerwacje.map(r =>
+    '<tr>' +
+      '<td><b>' + r.data + '</b></td>' +
+      '<td><span class="badge b-blue">' + r.godzina + '</span></td>' +
+      '<td>' + r.imie + '<br><small>' + r.tel + '</small></td>' +
+      '<td>' + r.auto + '</td>' +
+      '<td>' + r.opis + '</td>' +
+      '<td>' +
+        '<button type="button" class="btn btn-sm btn-green" onclick="przyjmijAuto(' + r.id + ')">Przyjmij</button> ' +
+        '<button type="button" class="btn btn-sm btn-red" onclick="usunRezerwacje(' + r.id + ')">Usuń</button>' +
+      '</td>' +
+    '</tr>'
+  ).join('');
+
+  const tbodyMag = document.getElementById('tabela-magazyn');
+  const datalist = document.getElementById('lista-magazyn-podpowiedzi');
+  tbodyMag.innerHTML = '';
+  datalist.innerHTML = '';
+  db.magazyn.forEach((m, idx) => {
+    const klasaBadge = m.ilosc > 2 ? 'b-green' : 'b-red';
+    tbodyMag.innerHTML +=
+      '<tr>' +
+        '<td>' + m.nazwa + '</td>' +
+        '<td><span class="badge ' + klasaBadge + '">' + m.ilosc + ' szt.</span></td>' +
+        '<td>' + m.cena.toFixed(2) + ' PLN</td>' +
+        '<td><button type="button" class="btn btn-sm btn-red" onclick="usunZMagazynu(' + idx + ')">Usuń</button></td>' +
+      '</tr>';
+    datalist.innerHTML += '<option value="' + m.nazwa + '">';
+  });
+
+  document.getElementById('tabela-historia').innerHTML = db.historia.map(h =>
+    '<tr><td>' + h.data + '</td><td>' + h.klient + '</td><td>' + h.auto + '</td><td>' + h.opis + '</td><td><b>' + h.kwota + ' PLN</b></td></tr>'
+  ).join('');
+
+  document.getElementById('tabela-faktury').innerHTML = db.faktury.map(f =>
+    '<tr><td><b>' + f.numer + '</b></td><td>' + f.data + '</td><td>' + f.klient + (f.nip ? ' (NIP: ' + f.nip + ')' : '') + '</td><td>' + f.kwota + ' PLN</td><td><span class="badge b-green">Wystawiona</span></td></tr>'
+  ).join('');
+}
+
+function przyjmijAuto(id) {
+  const rez = db.rezerwacje.find(r => r.id === id);
+  if (!rez) return;
+  document.getElementById('p-klient').value = rez.imie;
+  document.getElementById('p-tel').value = rez.tel;
+  document.getElementById('p-auto').value = rez.auto;
+  document.getElementById('p-usterka').value = rez.opis;
+  showAdminTab('tab-przyjecie');
+}
+
+function usunRezerwacje(id) {
+  if (!confirm("Usunąć tę rezerwację?")) return;
+  db.rezerwacje = db.rezerwacje.filter(r => r.id !== id);
+  zapiszDB();
+  odswiezWszystko();
+}
+
+function autoCena() {
+  const nazwa = document.getElementById('w-nazwa').value;
+  const item = db.magazyn.find(m => m.nazwa === nazwa);
+  if (item) document.getElementById('w-cena').value = item.cena;
+}
+
+function dodajDoWyceny() {
+  const nazwa = document.getElementById('w-nazwa').value.trim();
+  const ilosc = parseFloat(document.getElementById('w-ilosc').value) || 1;
+  const cena = parseFloat(document.getElementById('w-cena').value) || 0;
+  if (!nazwa) return;
+  biezacaWycena.push({ nazwa: nazwa, ilosc: ilosc, cena: cena });
+  document.getElementById('w-nazwa').value = '';
+  document.getElementById('w-ilosc').value = 1;
+  document.getElementById('w-cena').value = '';
+  renderujWycene();
+}
+
+function usunPozycjeWyceny(idx) {
+  biezacaWycena.splice(idx, 1);
+  renderujWycene();
+}
+
+function renderujWycene() {
+  let sumaBrutto = 0;
+  document.getElementById('tabela-wycena').innerHTML = biezacaWycena.map((item, idx) => {
+    const netto = item.ilosc * item.cena;
+    const brutto = netto * 1.23;
+    sumaBrutto += brutto;
+    return '<tr>' +
+      '<td>' + item.nazwa + '</td>' +
+      '<td>' + item.ilosc + '</td>' +
+      '<td>' + netto.toFixed(2) + ' PLN</td>' +
+      '<td>' + brutto.toFixed(2) + ' PLN</td>' +
+      '<td class="no-print"><button type="button" class="btn btn-sm btn-red" onclick="usunPozycjeWyceny(' + idx + ')">X</button></td>' +
+    '</tr>';
+  }).join('');
+  document.getElementById('suma-brutto').innerText = sumaBrutto.toFixed(2);
+}
+
+function zakonczNaprawe() {
+  const klient = document.getElementById('p-klient').value.trim();
+  const auto = document.getElementById('p-auto').value.trim();
+  const nip = document.getElementById('p-nip').value.trim();
+  const kwota = document.getElementById('suma-brutto').innerText;
+  if (!klient || !auto) { alert("Uzupełnij dane klienta i pojazdu!"); return; }
+
+  biezacaWycena.forEach(w => {
+    const mag = db.magazyn.find(m => m.nazwa === w.nazwa);
+    if (mag && mag.ilosc < 900) mag.ilosc = Math.max(0, mag.ilosc - w.ilosc);
+  });
+
+  const dzis = new Date().toISOString().split('T')[0];
+  const opisPrac = biezacaWycena.map(w => w.nazwa + ' (' + w.ilosc + 'x)').join(', ') || document.getElementById('p-usterka').value;
+
+  db.historia.unshift({ data: dzis, klient: klient, auto: auto, opis: opisPrac, kwota: kwota });
+  db.faktury.unshift({ numer: 'FV/' + (db.faktury.length + 1) + '/' + new Date().getFullYear(), data: dzis, klient: klient, nip: nip, kwota: kwota });
+
+  zapiszDB();
+  biezacaWycena = [];
+  renderujWycene();
+  ['p-klient','p-tel','p-nip','p-auto','p-rej','p-przebieg','p-usterka'].forEach(id => document.getElementById(id).value = '');
+  odswiezWszystko();
+  alert("Naprawa zapisana w historii, części odjęte z magazynu, a dokument dodany do rejestru faktur!");
+  showAdminTab('tab-faktury');
+}
+
+function dodajDoMagazynu() {
+  const nazwa = document.getElementById('m-nazwa').value.trim();
+  const ilosc = parseInt(document.getElementById('m-ilosc').value) || 0;
+  const cena = parseFloat(document.getElementById('m-cena').value) || 0;
+  if (!nazwa) return;
+  db.magazyn.push({ nazwa: nazwa, ilosc: ilosc, cena: cena });
+  zapiszDB();
+  document.getElementById('m-nazwa').value = '';
+  odswiezWszystko();
+}
+
+function usunZMagazynu(idx) {
+  db.magazyn.splice(idx, 1);
+  zapiszDB();
+  odswiezWszystko();
+}
+
+inicjalizuj();
+</script>
+</body>
+</html>
